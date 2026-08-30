@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kamera Timezone</title>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; margin: 20px; background-color: #f4f4f9; color: #333; }
+    video, canvas { max-width: 100%; width: 400px; border-radius: 8px; border: 2px solid #ccc; background: #000; }
+    canvas { display: none; }
+    button { padding: 12px 24px; font-size: 16px; margin: 10px; cursor: pointer; border: none; border-radius: 5px; color: white; font-weight: bold; }
+    .btn-capture { background-color: #007bff; }
+    .btn-save { background-color: #28a745; display: none; }
+    button:disabled { background-color: #aaa; cursor: not-allowed; }
+    #status { margin-top: 15px; font-weight: bold; color: #555; }
+  </style>
+</head>
+<body>
+
+  <h2>Aplikasi Kamera Timezone</h2>
+
+  <video id="video" autoplay playsinline></video>
+  <canvas id="canvas"></canvas>
+
+  <br>
+  <button id="btnAmbil" class="btn-capture" onclick="ambilFoto()" disabled>Menyiapkan kamera...</button>
+  <button id="btnSimpan" class="btn-save" onclick="uploadFoto()">Simpan ke Google Drive</button>
+
+  <p id="status">Menginisialisasi kamera...</p>
+
+  <script>
+    // URL /exec dari deployment Apps Script Anda
+    const URL_API = "https://script.google.com/macros/s/AKfycbwnNVrJJFnHLP2uwmrIg34bH0T9a8yMkv0OGPClqEAhwWIxGqo-lJojHMESb18HXK3t/exec";
+
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const status = document.getElementById('status');
+    const btnSimpan = document.getElementById('btnSimpan');
+    const btnAmbil = document.getElementById('btnAmbil');
+    let fotoDataUrl = '';
+    let videoSiap = false;
+
+    // 1. Mengakses Kamera Perangkat
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+      .then(stream => {
+        video.srcObject = stream;
+      })
+      .catch(err => {
+        status.innerText = "Gagal mengakses kamera: " + err.message;
+        console.error(err);
+      });
+
+    video.onloadedmetadata = function() {
+      videoSiap = true;
+      btnAmbil.disabled = false;
+      btnAmbil.innerText = "Ambil Foto";
+      status.innerText = "Kamera aktif. Siap mengambil foto.";
+    };
+
+    // 2. Mengambil Gambar dan Menambahkan Teks Timezone
+    function ambilFoto() {
+      if (!videoSiap) return;
+
+      const ctx = canvas.getContext('2d');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const sekarang = new Date();
+      const opsiWaktu = {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        timeZoneName: 'long'
+      };
+      const stringWaktu = sekarang.toLocaleString('id-ID', opsiWaktu);
+
+      const ukuranFont = Math.floor(canvas.height * 0.04);
+      ctx.font = `bold ${ukuranFont}px Arial`;
+      ctx.fillStyle = "rgba(255, 204, 0, 1)";
+      ctx.shadowColor = "black";
+      ctx.shadowBlur = 6;
+      ctx.fillText(stringWaktu, 15, canvas.height - 20);
+
+      fotoDataUrl = canvas.toDataURL('image/jpeg');
+      video.pause();
+
+      status.innerText = "Foto berhasil diambil dengan metadata Timezone!";
+      btnSimpan.style.display = "inline-block";
+      btnAmbil.innerText = "Foto Ulang";
+    }
+
+    // 3. Mengirim Data Foto ke Apps Script via fetch (bukan google.script.run lagi)
+    function uploadFoto() {
+      if (!fotoDataUrl) return;
+
+      status.innerText = "Sedang mengunggah ke Google Drive...";
+      btnSimpan.disabled = true;
+
+      fetch(URL_API, {
+        method: "POST",
+        headers: {
+          // text/plain sengaja dipakai agar browser TIDAK mengirim preflight OPTIONS,
+          // karena Apps Script tidak menangani preflight dengan baik
+          "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify({ gambar: fotoDataUrl })
+      })
+      .then(res => res.json())
+      .then(data => {
+        status.innerText = data.pesan;
+        if (data.status === "sukses") {
+          btnSimpan.style.display = "none";
+          btnAmbil.innerText = "Ambil Foto Baru";
+          video.play();
+        }
+        btnSimpan.disabled = false;
+      })
+      .catch(err => {
+        status.innerText = "Terjadi error koneksi: " + err.message;
+        btnSimpan.disabled = false;
+      });
+    }
+  </script>
+</body>
+</html>
